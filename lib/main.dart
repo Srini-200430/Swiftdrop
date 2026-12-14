@@ -12,7 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:desktop_drop/desktop_drop.dart';
+import 'drop_zone.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:image/image.dart' as im;
 import 'package:zxing2/qrcode.dart' as z;
