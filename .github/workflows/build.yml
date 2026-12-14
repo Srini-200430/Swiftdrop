@@ -15,9 +15,12 @@ jobs:
         with:
           channel: stable
           cache: true
-      - run: |
-          python -m pip install pillow
-          flutter create --no-pub --platforms=android,windows --org app.swiftdrop --project-name swiftdrop .
-          python logo.py
-          flutter pub get
-          flutter test test/link_test.dart
+      - run: python -m pip install pillow
+      - if: hashFiles('pubspec.yaml') != ''
+        run: ./build.ps1
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('output/*') != ''
+        with:
+          name: SwiftDrop
+          path: output/
+          if-no-files-found: error
