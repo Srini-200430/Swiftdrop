@@ -19,7 +19,7 @@ Sign into GitHub with access to this private repository. Open [Actions](../../ac
 
 ## Build on a Windows development machine
 
-Install Flutter stable with Android and Windows support, Visual Studio C++ desktop tools, Java 17, Android SDK, Python and Inno Setup 6. In a clean checkout run `pwsh ./build.ps1` in PowerShell 7. The script generates the native scaffolding, runs tests, then places builds in output. Build dependencies require internet during compilation only. Keep production signing keys outside this repository.
+Install Flutter stable with Android and Windows support, Visual Studio C++ desktop tools, Java 21, Android SDK, Python and Inno Setup 6. In a clean checkout run `pwsh ./build.ps1` in PowerShell 7. The script generates the native scaffolding, runs tests, then places builds in output. Build dependencies require internet during compilation only. Keep production signing keys outside this repository.
 
 ## Scope
 

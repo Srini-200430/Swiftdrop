@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+if ($env:JAVA_HOME) { flutter config --jdk-dir "$env:JAVA_HOME" }
 function CheckBuild { if ($LASTEXITCODE -ne 0) { throw "Command failed with $LASTEXITCODE" } }
 if (!$env:TARGET) {
   $env:TARGET='Windows'
