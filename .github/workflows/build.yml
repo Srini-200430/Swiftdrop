@@ -15,12 +15,9 @@ jobs:
         with:
           channel: stable
           cache: true
-      - run: flutter doctor -v
-      - if: hashFiles('pubspec.yaml') != ''
-        run: ./build.ps1
-      - uses: actions/upload-artifact@v4
-        if: hashFiles('pubspec.yaml') != ''
-        with:
-          name: SwiftDrop
-          path: output/
-          if-no-files-found: error
+      - run: |
+          python -m pip install pillow
+          flutter create --no-pub --platforms=android,windows --org app.swiftdrop --project-name swiftdrop .
+          python logo.py
+          flutter pub get
+          flutter test test/link_test.dart
