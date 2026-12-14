@@ -1,10 +1,12 @@
 $ErrorActionPreference='Stop'
 function CheckBuild { if ($LASTEXITCODE -ne 0) { throw "Command failed with $LASTEXITCODE" } }
-flutter create --no-pub --platforms=android,windows --org app.swiftdrop --project-name swiftdrop .
+$platforms=if ($env:TARGET -eq 'Android') {'android'} else {'android,windows'}
+flutter create --no-pub --platforms=$platforms --org app.swiftdrop --project-name swiftdrop .
 CheckBuild
 Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
 python -m pip install pillow
 CheckBuild
+New-Item -ItemType Directory -Force windows/runner/resources
 python logo.py
 CheckBuild
 $m='android/app/src/main/AndroidManifest.xml'
@@ -14,8 +16,11 @@ Set-Content $m $s
 Copy-Item MainActivity.kt android/app/src/main/kotlin/app/swiftdrop/swiftdrop/MainActivity.kt
 $gradle='android/app/build.gradle.kts'
 Set-Content $gradle ((Get-Content $gradle -Raw).Replace('minSdk = flutter.minSdkVersion','minSdk = 26'))
+Add-Content android/gradle.properties "`nkotlin.incremental=false`n"
+if ($env:TARGET -ne 'Android') {
 $runner='windows/runner/main.cpp'
 Set-Content $runner ((Get-Content $runner -Raw).Replace('L"swiftdrop"', 'L"SwiftDrop"'))
+}
 flutter pub get
 CheckBuild
  dart format lib test
