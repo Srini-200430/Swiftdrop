@@ -1,0 +1,11 @@
+.dart_tool/
+build/
+output/
+android/
+windows/
+.flutter-plugins*
+*.jks
+*.keystore
+*.pfx
+*.pem
+.env

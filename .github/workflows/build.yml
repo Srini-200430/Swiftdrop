@@ -4,7 +4,13 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [Android, Windows]
     runs-on: windows-latest
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -14,13 +20,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
-      - run: python -m pip install pillow
-      - if: hashFiles('pubspec.yaml') != ''
-        run: ./build.ps1
+          cache: false
+      - run: ./build.ps1
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('output/*') != ''
         with:
-          name: SwiftDrop
+          name: SwiftDrop-${{ matrix.target }}
           path: output/
           if-no-files-found: error

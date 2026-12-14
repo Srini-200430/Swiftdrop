@@ -18,17 +18,23 @@ $runner='windows/runner/main.cpp'
 Set-Content $runner ((Get-Content $runner -Raw).Replace('L"swiftdrop"', 'L"SwiftDrop"'))
 flutter pub get
 CheckBuild
+ dart format lib test
+CheckBuild
 flutter analyze lib test --no-fatal-infos --no-fatal-warnings
 CheckBuild
 flutter test
 CheckBuild
 New-Item -Type Directory -Force output
+if ($env:TARGET -ne 'Android') {
 flutter build windows --release
 CheckBuild
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
 CheckBuild
 Compress-Archive build/windows/x64/runner/Release/* output/SwiftDrop-Windows-x64.zip -Force
-flutter build apk --release
+}
+if ($env:TARGET -ne 'Windows') {
+flutter build apk --release --no-tree-shake-icons
 CheckBuild
 Copy-Item build/app/outputs/flutter-apk/app-release.apk output/SwiftDrop.apk
+}
 Get-FileHash output/* | Format-Table -AutoSize | Out-String -Width 250 | Set-Content output/SHA256.txt

@@ -15,8 +15,9 @@ extension Screens on DropState{
  }
  Future<void> pick(bool directory)async{
  if(directory){
- final d=await FilePicker.platform.getDirectoryPath();
- if(d!=null)await add([d]);
+ refresh('Choose a folder. Android prepares a local copy.');
+ final d=android?await bridge.invokeMethod<String>('source'):await FilePicker.platform.getDirectoryPath();
+ if(d!=null)await add([d]);refresh();
  }else{
  final a=await FilePicker.platform.pickFiles(allowMultiple:true);
  if(a!=null)await add(a.paths.whereType<String>());
@@ -32,6 +33,7 @@ extension Screens on DropState{
  await file.writeAsString(t);await add([file.path]);
  }
  Future<void> library()async{
+ final trusted=prefs.getStringList('trusted')??[];
  final entries=db.select('SELECT * FROM log ORDER BY rowid DESC LIMIT 200');
  await showModalBottomSheet(context:nav.currentContext!,showDragHandle:true,builder:(c)=>ListView(children:[
  ListTile(title:const Text('Received files'),subtitle:Text(folder),leading:const Icon(Icons.folder_open),onTap:()=>guard(()async{
@@ -40,6 +42,9 @@ extension Screens on DropState{
  if(c.mounted)Navigator.pop(c);
  })),
  ListTile(title:const Text('Change save folder'),enabled:!busy,onTap:(){Navigator.pop(c);guard(choose);}),
+ const Divider(),const ListTile(title:Text('Trusted devices')),
+ if(link!=null&&!trusted.contains(peerId))ListTile(leading:const Icon(Icons.verified_user_outlined),title:Text('Remember '+peer),subtitle:Text(peerId.substring(0,16)),onTap:()async{await prefs.setStringList('trusted',[...trusted,peerId]);await prefs.setString(peerId,peer);if(c.mounted)Navigator.pop(c);}),
+ for(final id in trusted)ListTile(title:Text(prefs.getString(id)??'Device'),subtitle:Text(id.substring(0,16)),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{trusted.remove(id);await prefs.setStringList('trusted',trusted);await prefs.remove(id);if(c.mounted)Navigator.pop(c);})),
  const Divider(),const ListTile(title:Text('Transfer history')),
  if(entries.isEmpty)const ListTile(title:Text('No completed transfers yet')),
  for(final e in entries)ListTile(title:Text(e['item']),subtitle:Text(e['time']))]));

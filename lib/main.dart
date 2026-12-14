@@ -39,6 +39,12 @@ class DropApp extends StatefulWidget{
  @override State<DropApp> createState()=>DropState();
 }
 class DropState extends State<DropApp> with WidgetsBindingObserver{
+ String peerId='';
+ Timer? idle;
+ void arm(){
+ idle?.cancel();
+ idle=Timer(const Duration(minutes:15),(){if(busy){arm();}else if(link!=null){reset('Session expired');}});
+ }
  final nav=GlobalKey<NavigatorState>();
  final ip=TextEditingController(),pin=TextEditingController();
  bool dark=prefs.getBool('dark')??true,busy=false,paused=false,pairing=false;
@@ -77,7 +83,7 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Approve'))]))??false;
  void stopSearch(){beacon?.cancel();expires?.cancel();udp?.close();udp=null;server?.close();server=null;nearby.clear();}
  void reset([String msg='Disconnected']){
- stopSearch();pending?.close();pending=null;link?.close();link=null;channel?.close();channel=null;
+ idle?.cancel();stopSearch();pending?.close();pending=null;link?.close();link=null;channel?.close();channel=null;
  mode='home';pairing=false;busy=false;paused=false;peer='';pin.clear();progress='';refresh(msg);
  }
  Future<void> start(bool receive)async{
@@ -123,9 +129,13 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  pairing=true;final l=pending=Link(s,receiver);
  try{
  final fingerprint=await l.hello().timeout(const Duration(seconds:10));
+ final seed=prefs.getString('identity')??base64Encode(randomBytes(32));
+ await prefs.setString('identity',seed);
+ final id=await l.authenticate(base64Decode(seed)).timeout(const Duration(seconds:12));
+ final known=(prefs.getStringList('trusted')??[]).contains(id);
  await l.send({'name':name});final who=(await l.get().timeout(const Duration(seconds:10)))['name'] as String;
  if(who.length>100||who.contains(RegExp(r'[\x00-\x1f]')))throw FormatException();
- if(!await confirm('Compare • '+fingerprint,'Device: '+who+'\n'+s.remoteAddress.address+'\nOnly approve if both screens show the same eight characters.'))throw Exception('Declined');
+ if(!await confirm('Compare • '+fingerprint,(known?'Trusted device: ':'New device: ')+who+'\n'+s.remoteAddress.address+'\nOnly approve if both screens show the same eight characters.'))throw Exception('Declined');
  if(l!=pending)throw Exception('Expired');
  if(receiver){
  final proof=(await l.get().timeout(const Duration(seconds:90)))['proof'];
@@ -136,7 +146,7 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  if((await l.get().timeout(const Duration(seconds:100)))['ok']!=true)throw Exception('Pairing rejected');
  }
  if(l!=pending)throw Exception('Expired');
- stopSearch();pending=null;link=l;mode='connected';peer=who;pairing=false;
+ stopSearch();pending=null;link=l;mode='connected';peer=who;peerId=id;arm();pairing=false;
  channel=StreamController<Map>();replies=StreamIterator(channel!.stream);
  refresh('Encrypted connection');unawaited(listen(l));
  }catch(e){l.close();if(l==pending){pending=null;pairing=false;if(receiver&&attempts>=5)reset('Attempt limit reached');else refresh('Pairing failed. Check code and address.');}}
@@ -146,17 +156,22 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  final m=await l.get();if(link!=l)return;
  if(m['offer']!=null){
  if(busy){throw Exception('Both devices sending. Retry one at a time.');}
- busy=true;refresh();await receive(l,m);busy=false;progress='';refresh();
+ arm();busy=true;refresh();await receive(l,m);busy=false;progress='';refresh();
  }else if(busy&&m['ack']!=null){channel!.add(m);}else{throw FormatException();}
  }}catch(e){if(l==link)reset('Connection ended. Pair again to retry. '+e.toString());}
+ }
+ void enqueue(String title,File file){
+ final key=safe(title);
+ if(queue.containsKey(key)&&queue[key]!.path!=file.path)throw Exception('Duplicate selection: '+key+'. Send these files separately.');
+ queue[key]=file;
  }
  Future<void> add(Iterable<String> paths)async{
  for(final path in paths){
  if(await FileSystemEntity.isDirectory(path)){
  await for(final e in Directory(path).list(recursive:true,followLinks:false)){
- if(e is File)queue[safe(p.relative(e.path,from:p.dirname(path)).replaceAll('\\','/'))]=e;
+ if(e is File)enqueue(p.relative(e.path,from:p.dirname(path)).replaceAll('\\','/'),e);
  }
- }else{queue[safe(p.basename(path))]=File(path);}
+ }else{enqueue(p.basename(path),File(path));}
  }refresh();
  }
  Future<String> digest(File f)async=>(await sha256.bind(f.openRead()).first).toString();
@@ -168,7 +183,7 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  }
  Future<void> waitPause(Link l)async{while(paused&&link==l){await Future.delayed(const Duration(milliseconds:150));}if(link!=l)throw Exception('Cancelled');}
  Future<void> transmit()async{
- final l=link;if(busy||l==null)return;busy=true;refresh();
+ final l=link;if(busy||l==null)return;arm();busy=true;refresh();
  final stream=replies!;
  Future<int> ack()async{if(!await stream.moveNext())throw Exception('Disconnected');return stream.current['ack'] as int;}
  try{

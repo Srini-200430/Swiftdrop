@@ -13,8 +13,15 @@ void main(){
  final a=Link(await Socket.connect(listener.address,listener.port),false),b=Link(await accept,true);
  try{
  final codes=await Future.wait([a.hello(),b.hello()]);expect(codes.first,codes.last);
+ final ids=await Future.wait([a.authenticate(randomBytes(32)),b.authenticate(randomBytes(32))]);
+ expect(ids.first,isNot(ids.last));
  await a.send({'size':10737418363});expect((await b.get())['size'],10737418363);
  final data=randomBytes(65536);await b.write(data);expect(await a.next(),data);
+ final reverse=randomBytes(1024*1024);
+ await Future.wait([a.write(reverse),b.next().then((v)=>expect(v,reverse))]);
+ a.sent++;
+ await a.send({'invalid':true});
+ await expectLater(b.get(),throwsA(anything));
  }finally{a.close();b.close();await listener.close();}
  });
 }

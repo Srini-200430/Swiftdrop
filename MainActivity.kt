@@ -19,9 +19,9 @@ class MainActivity: FlutterActivity(){
   super.configureFlutterEngine(engine)
   share=intent
   MethodChannel(engine.dartExecutor.binaryMessenger,"drop").setMethodCallHandler{ c,r ->
-   if(c.method=="choose"){
+   if(c.method=="choose"||c.method=="source"){
     if(pending!=null){r.success(null);return@setMethodCallHandler}
-    pending=r;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(3 or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),73)
+    pending=r;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(3 or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),if(c.method=="source")74 else 73)
    }else if(c.method=="open"){
     try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(root(),"vnd.android.document/directory").addFlags(1));r.success(true)}catch(e:Exception){r.success(false)}
    }else{
@@ -42,11 +42,36 @@ class MainActivity: FlutterActivity(){
   }
  }
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
-  if(requestCode!=73){super.onActivityResult(requestCode,resultCode,data);return}
+  if(requestCode!=73&&requestCode!=74){super.onActivityResult(requestCode,resultCode,data);return}
   val r=pending;pending=null
   try{
    val u=data?.data
    if(resultCode!=Activity.RESULT_OK||u==null){r?.success(null);return}
+   if(requestCode==74){
+    Thread{
+     try{
+      val from=D.buildDocumentUriUsingTree(u,D.getTreeDocumentId(u))
+      val folderName=contentResolver.query(from,arrayOf(D.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}?:"Folder"
+      val base=File(cacheDir,java.util.UUID.randomUUID().toString())
+      fun child(d:File,n:String):File{
+       require(n.isNotBlank()&&n!="."&&n!=".."&&File(n).name==n)
+       return File(d,n)
+      }
+      val target=child(base,folderName)
+      fun copyTree(dir:Uri,out:File,depth:Int){
+       require(depth<32&&out.mkdirs())
+       for((name,doc) in children(dir)){
+        val dst=child(out,name)
+        if(contentResolver.getType(doc)==D.Document.MIME_TYPE_DIR)copyTree(doc,dst,depth+1)
+        else contentResolver.openInputStream(doc)!!.use{src->dst.outputStream().use{src.copyTo(it,262144)}}
+       }
+      }
+      try{copyTree(from,target,0)}catch(e:Exception){base.deleteRecursively();throw e}
+      runOnUiThread{r?.success(target.path)}
+     }catch(e:Exception){runOnUiThread{r?.error("source",e.message,null)}}
+    }.start()
+    return
+   }
    contentResolver.takePersistableUriPermission(u,3)
    prefs.edit().putString("folder",u.toString()).apply()
    r?.success(D.getTreeDocumentId(u))
