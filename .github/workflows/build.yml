@@ -1,33 +1,39 @@
-name: SwiftDrop
-on: [push, workflow_dispatch]
+name: SwiftDrop screens
+on:
+  push:
+    branches: [screenshots-v06]
+    paths-ignore: ['screens/**', 'README.md']
 permissions:
   contents: read
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [Android, Windows]
-    runs-on: ${{ matrix.target == 'Android' && 'ubuntu-latest' || 'windows-latest' }}
-    env:
-      TARGET: ${{ matrix.target }}
+  render:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '21'
+          persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: ./build.ps1
-        shell: pwsh
+      - name: Prepare test fixtures
+        run: |
+          mkdir -p screens windows/runner/resources android/app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi
+          python3 -m pip install pillow
+          python3 logo.py
+          cp platform/android_zone.dart lib/drop_zone.dart
+          flutter pub get
+          root="$(dirname "$(which flutter)")/cache/artifacts/material_fonts"
+          cp "$root/Roboto-Regular.ttf" font.ttf || cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf font.ttf
+          cp "$root/Roboto-Bold.ttf" bold.ttf || cp /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf bold.ttf
+      - run: flutter test --reporter expanded test/screens_test.dart
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: SwiftDrop-${{ matrix.target }}
-          path: output/
-          if-no-files-found: error
+          name: SwiftDrop-Screens
+          path: screens/*.png
+      - name: Export generated PNGs for review
+        if: always()
+        run: |
+          for f in screens/*.png; do
+            base64 -w 4096 "$f" | sed "s|^|PNG:$f:|"
+          done
