@@ -10,13 +10,115 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.security.MessageDigest
 
+import android.bluetooth.*
+import android.content.*
+import android.os.Build
+import java.net.Socket
+import java.util.UUID
+
 class MainActivity: FlutterActivity(){
+ private val radio by lazy { getSystemService(BluetoothManager::class.java)?.adapter }
+ private val serviceId=UUID.fromString("bb55b045-3b84-4616-883f-c9806c3989dc")
+ private var permission:MethodChannel.Result?=null
+ private var receiver:BroadcastReceiver?=null
+ @Volatile private var listener:BluetoothServerSocket?=null
+ @Volatile private var rf:BluetoothSocket?=null
+ @Volatile private var pipe:Socket?=null
+ private var active=false
+ private fun stopRadio(){
+  if(!active)return
+  active=false
+  receiver?.let{runCatching{unregisterReceiver(it)}}
+  receiver=null
+  runCatching{radio?.cancelDiscovery()}
+  runCatching{listener?.close()};listener=null
+  runCatching{rf?.close()};rf=null
+  runCatching{pipe?.close()};pipe=null
+ }
+ override fun onDestroy(){stopRadio();super.onDestroy()}
+ override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+  if(requestCode!=81){super.onRequestPermissionsResult(requestCode,permissions,grantResults);return}
+  permission?.success(grantResults.isNotEmpty()&&grantResults.all{it==0});permission=null
+ }
+ private fun bluetooth(engine:FlutterEngine){
+  val channel=MethodChannel(engine.dartExecutor.binaryMessenger,"drop/radio")
+  channel.setMethodCallHandler{call,result->
+   try{
+    if(call.method=="stop"){stopRadio();result.success(null);return@setMethodCallHandler}
+    if(call.method=="permission"){
+     val required=if(Build.VERSION.SDK_INT>=31)arrayOf("android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_ADVERTISE") else arrayOf("android.permission.ACCESS_FINE_LOCATION")
+     if(required.all{checkSelfPermission(it)==0})result.success(true)
+     else if(permission==null){permission=result;requestPermissions(required,81)}
+     else result.success(false)
+     return@setMethodCallHandler
+    }
+    val adapter=radio?:error("Bluetooth unavailable")
+    check(adapter.isEnabled){"Enable Bluetooth on both phones first"}
+    stopRadio()
+    active=true
+    val session=call.argument<String>("session")!!
+    fun event(method:String,arg:String){runOnUiThread{channel.invokeMethod(method,listOf(session,arg))}}
+    if(call.method=="scan"){
+     fun found(d:BluetoothDevice){
+      if(d.type!=BluetoothDevice.DEVICE_TYPE_LE)event("device",d.address+"|"+(d.name?:d.address))
+     }
+     adapter.bondedDevices.forEach{found(it)}
+     val discovery=object:BroadcastReceiver(){
+      override fun onReceive(context:Context,i:Intent){
+       if(i.action==BluetoothDevice.ACTION_FOUND)i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.let{found(it)}
+      }
+     }
+     val filter=IntentFilter(BluetoothDevice.ACTION_FOUND)
+     if(Build.VERSION.SDK_INT>=33)registerReceiver(discovery,filter,Context.RECEIVER_EXPORTED) else registerReceiver(discovery,filter)
+     receiver=discovery
+     if(!adapter.startDiscovery())event("notice","Scan unavailable. Pair in Bluetooth settings and try again.")
+    }else{
+     val port=call.argument<Int>("port")!!
+     val key=call.argument<ByteArray>("key")!!
+     val address=call.argument<String>("address")
+     val server=if(address==null)adapter.listenUsingRfcommWithServiceRecord("SwiftDrop",serviceId) else null
+     listener=server
+     val client=address?.let{adapter.getRemoteDevice(it).createRfcommSocketToServiceRecord(serviceId)}
+     rf=client
+     if(server!=null)startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION,120))
+     else adapter.cancelDiscovery()
+     Thread{
+      try{
+       val device=client?.apply{connect()}?:server!!.accept(120000)
+       server?.close()
+       val local=Socket("127.0.0.1",port)
+       runOnUiThread{
+        if(!active || (server!=null && listener!==server) || (client!=null && rf!==client)){
+         local.close();device.close()
+        }else{
+         rf=device;pipe=local
+         fun pump(up:Boolean){
+          Thread{
+           try{
+            if(up){
+             local.getOutputStream().write(key)
+             device.inputStream.copyTo(local.getOutputStream(),65536)
+            }else local.getInputStream().copyTo(device.outputStream,65536)
+           }catch(_:Exception){}finally{runCatching{local.close()};runCatching{device.close()}}
+          }.start()
+         }
+         pump(true);pump(false)
+        }
+       }
+      }catch(e:Exception){event("failure","Bluetooth connection ended. Retry or pair in system settings.")}
+     }.start()
+    }
+    result.success(null)
+   }catch(e:Exception){stopRadio();result.error("bluetooth",e.message,null)}
+  }
+ }
  private var pending:MethodChannel.Result?=null
  private var share:Intent?=null
  private val prefs by lazy { getSharedPreferences("drop",0) }
  override fun onNewIntent(i:Intent){ super.onNewIntent(i);share=i }
  override fun configureFlutterEngine(engine:FlutterEngine){
   super.configureFlutterEngine(engine)
+  bluetooth(engine)
   share=intent
   MethodChannel(engine.dartExecutor.binaryMessenger,"drop").setMethodCallHandler{ c,r ->
    if(c.method=="choose"||c.method=="source"){

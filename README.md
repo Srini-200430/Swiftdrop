@@ -1,4 +1,4 @@
-# SwiftDrop 0.6
+# SwiftDrop 0.7
 
 A rebuild of SwiftDrop for Android and Windows x64. Install this version on both endpoints. It does not use the old 0.5 pairing format. Once installed, the app requires no accounts, external APIs or internet service.
 
@@ -23,6 +23,10 @@ Install Flutter stable with Android and Windows support, Visual Studio C++ deskt
 
 ## Scope
 
-This version uses private IPv4 LANs. Native Wi-Fi Direct negotiation, Bluetooth fallback, automatic fastest-link selection and automatic transport switching are outstanding. File selection uses OS dialogs and an in-app review grid. Folder sharing sends nested files and skips empty directories. Transfers are sequential. The app uses SHA-256 and encrypted sessions, but it has not received a security audit. Do not treat test results for the older app as device validation for this version.
+This version uses private IPv4 LANs. Native Wi-Fi Direct negotiation, automatic fastest-link selection and automatic transport switching are outstanding. File selection uses OS dialogs and an in-app review grid. Folder sharing sends nested files and skips empty directories. Transfers are sequential. The app uses SHA-256 and encrypted sessions, but it has not received a security audit. Do not treat test results for the older app as device validation for this version.
 
 See [Protocol](PROTOCOL.md) and [Validation](TESTING.md).
+
+## Android direct Bluetooth
+
+Enable Bluetooth on both Android phones. Tap Bluetooth receive and allow visibility on one. Tap Bluetooth send on the other. Allow Nearby Devices (location for scanning on older Android). Enter the four digits and choose the receiving phone. Android may ask for Bluetooth pairing. Compare the verification characters before approving. The list includes paired or discoverable Bluetooth Classic devices even if they lack SwiftDrop. Use system pairing and rescan if necessary. Files travel directly over secure RFCOMM using the same encrypted transfer protocol, with no Wi-Fi or data required. Keep both apps foregrounded. Regular Send and Receive use the existing Wi-Fi or hotspot path. Transport selection is manual. Physical testing pending.

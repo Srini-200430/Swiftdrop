@@ -63,12 +63,17 @@ extension Screens on DropState{
  if(mode=='home')...[
  const SizedBox(height:24),const Text('Share nearby',style:TextStyle(fontSize:32,fontWeight:FontWeight.bold)),Text(name+'  ·  Offline',style:TextStyle(color:dark?mint:Colors.teal.shade800)),const SizedBox(height:24),
  Row(children:[action(true),const SizedBox(width:14),action(false)]),
+ if(android)...[const SizedBox(height:16),const Text('Or share directly between Android phones'),Wrap(spacing:8,children:[button('Bluetooth send',Icons.bluetooth_searching,()=>bluetooth(false)),button('Bluetooth receive',Icons.bluetooth_connected,()=>bluetooth(true))])],
  const SizedBox(height:18),const Text('Connect both devices to the same Wi-Fi or mobile hotspot. Internet is optional. On Windows, allow SwiftDrop on private networks.'),
  ]else Row(children:[Expanded(child:Text(mode=='connected'?'Connected · '+peer:mode=='receive'?'Receive on '+name:'Find nearby devices',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold))),IconButton(tooltip:'Disconnect',onPressed:()=>reset(),icon:const Icon(Icons.close))]),
  if(mode=='receive')...[
- Center(child:Container(padding:const EdgeInsets.all(18),margin:const EdgeInsets.all(22),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(26),boxShadow:const [BoxShadow(color:Color(0x5668efdd),blurRadius:40)]),child:QrImageView(data:qr,size:190))),
+ if(wireless)const Icon(Icons.bluetooth_connected,size:108) else Center(child:Container(padding:const EdgeInsets.all(18),margin:const EdgeInsets.all(22),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(26),boxShadow:const [BoxShadow(color:Color(0x5668efdd),blurRadius:40)]),child:QrImageView(data:qr,size:190))),
  Text(code,textAlign:TextAlign.center,style:const TextStyle(fontSize:44,letterSpacing:12,fontWeight:FontWeight.bold)),Text(own,textAlign:TextAlign.center)],
- if(mode=='send')...[
+ if(mode=='send'&&wireless)...[
+ const Radar(),TextField(controller:pin,inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(4)],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Receiver code')),
+ for(final item in phones.entries)ListTile(leading:const Icon(Icons.bluetooth),title:Text(item.value),subtitle:Text(item.key),onTap:()=>guard(()=>bluetooth(false,item.key))),
+ button('Scan again',Icons.refresh,()=>bluetooth(false))],
+ if(mode=='send'&&!wireless)...[
  const Radar(),Wrap(spacing:8,alignment:WrapAlignment.center,children:[button('Scan QR',Icons.qr_code_scanner,()=>scan(false)),button('QR image',Icons.image_outlined,()=>scan(true))]),
  for(final item in nearby.entries)ListTile(leading:const Icon(Icons.devices),title:Text(item.value),subtitle:Text(item.key),onTap:(){ip.text=item.key;refresh('Enter the receiver code');}),
  const SizedBox(height:12),TextField(controller:ip,decoration:const InputDecoration(labelText:'Receiver IPv4 address')),const SizedBox(height:10),
