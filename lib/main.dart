@@ -130,7 +130,7 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  }
  void stopSearch(){beacon?.cancel();expires?.cancel();udp?.close();udp=null;server?.close();server=null;nearby.clear();}
  void reset([String msg='Disconnected']){
- idle?.cancel();stopSearch();pending?.close();pending=null;link?.close();link=null;channel?.close();channel=null;
+ if(wireless){session='';phones.clear();unawaited(radio.invokeMethod<void>('stop'));}idle?.cancel();stopSearch();pending?.close();pending=null;link?.close();link=null;channel?.close();channel=null;
  mode='home';pairing=false;busy=false;paused=false;peer='';pin.clear();progress='';refresh(msg);
  }
  Future<void> start(bool receive)async{
@@ -172,8 +172,8 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  pairing=true;refresh('Connecting…');
  try{final s=await Socket.connect(host,port,timeout:const Duration(seconds:8));if(mode!='send'){s.destroy();return;}await pair(s,false,secret);}finally{pairing=false;refresh();}
  }
- Future<void> pair(Socket s,bool receiver,String secret)async{
- pairing=true;final l=pending=Link(s,receiver);
+ Future<void> pair(Socket s,bool receiver,String secret,[Link? transport])async{
+ pairing=true;final l=pending=transport??Link(s,receiver);
  try{
  final fingerprint=await l.hello().timeout(const Duration(seconds:10));
  final seed=prefs.getString('identity')??base64Encode(randomBytes(32));
@@ -182,7 +182,7 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  final known=(prefs.getStringList('trusted')??[]).contains(id);
  await l.send({'name':name});final who=(await l.get().timeout(const Duration(seconds:10)))['name'] as String;
  if(who.length>100||who.contains(RegExp(r'[\x00-\x1f]')))throw FormatException();
- if(!await confirm('Compare • '+fingerprint,(known?'Trusted device: ':'New device: ')+who+'\n'+s.remoteAddress.address+'\nOnly approve if both screens show the same eight characters.'))throw Exception('Declined');
+ if(!await confirm('Compare • '+fingerprint,(known?'Trusted device: ':'New device: ')+who+'\n'+ (wireless?'Bluetooth':s.remoteAddress.address)+'\nOnly approve if both screens show the same eight characters.'))throw Exception('Declined');
  if(l!=pending)throw Exception('Expired');
  if(receiver){
  final proof=(await l.get().timeout(const Duration(seconds:90)))['proof'];
@@ -195,8 +195,8 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  if(l!=pending)throw Exception('Expired');
  stopSearch();pending=null;link=l;mode='connected';peer=who;peerId=id;arm();pairing=false;
  channel=StreamController<Map>();replies=StreamIterator(channel!.stream);
- refresh('Encrypted connection');unawaited(listen(l));
- }catch(e){l.close();if(l==pending){pending=null;pairing=false;if(receiver&&attempts>=5)reset('Attempt limit reached');else refresh('Pairing failed. Check code and address.');}}
+ refresh(wireless?'Encrypted Bluetooth connection':'Encrypted Wi-Fi connection');unawaited(listen(l));
+ }catch(e){l.close();if(l==pending){pending=null;pairing=false;if(wireless)reset('Pairing failed. Check the code and retry.');else if(receiver&&attempts>=5)reset('Attempt limit reached');else refresh('Pairing failed. Check code and address.');}}
  }
  Future<void> listen(Link l)async{
  try{while(link==l){
