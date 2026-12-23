@@ -1,6 +1,6 @@
 [Setup]
 AppName=SwiftDrop
-AppVersion=0.6.0
+AppVersion=0.8.0
 DefaultDirName={localappdata}\Programs\SwiftDrop6
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

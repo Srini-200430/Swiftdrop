@@ -1,4 +1,4 @@
-# SwiftDrop 0.7
+# SwiftDrop 0.8
 
 A rebuild of SwiftDrop for Android and Windows x64. Install this version on both endpoints. It does not use the old 0.5 pairing format. Once installed, the app requires no accounts, external APIs or internet service.
 
@@ -30,3 +30,6 @@ See [Protocol](PROTOCOL.md) and [Validation](TESTING.md).
 ## Android direct Bluetooth
 
 Enable Bluetooth on both Android phones. Tap Bluetooth receive and allow visibility on one. Tap Bluetooth send on the other. Allow Nearby Devices (location for scanning on older Android). Enter the four digits and choose the receiving phone. Android may ask for Bluetooth pairing. Compare the verification characters before approving. The list includes paired or discoverable Bluetooth Classic devices even if they lack SwiftDrop. Use system pairing and rescan if necessary. Files travel directly over secure RFCOMM using the same encrypted transfer protocol, with no Wi-Fi or data required. Keep both apps foregrounded. Regular Send and Receive use the existing Wi-Fi or hotspot path. Transport selection is manual. Physical testing pending.
+
+## Offline Wi-Fi
+On supported Android phones choose Create offline Wi-Fi and grant nearby or location permission. Join the displayed network from the second phone or PC via Wi-Fi settings. Select Send there and pair within two minutes. Both peers may send after approval. Disconnect to release the local hotspot. Windows peers can use an existing shared LAN or hotspot. Network ranking prefers physical LAN interfaces over cellular and virtual interfaces. Actual throughput and band depend on hardware and Android settings.

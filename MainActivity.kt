@@ -35,8 +35,31 @@ class MainActivity: FlutterActivity(){
   runCatching{rf?.close()};rf=null
   runCatching{pipe?.close()};pipe=null
  }
- override fun onDestroy(){stopRadio();super.onDestroy()}
+ private var spot:android.net.wifi.WifiManager.LocalOnlyHotspotReservation?=null
+ private var request:MethodChannel.Result?=null
+ private fun host(){
+  val result=request?:return
+  try{
+   val wifi=applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+   wifi.startLocalOnlyHotspot(object:android.net.wifi.WifiManager.LocalOnlyHotspotCallback(){
+    override fun onStarted(r:android.net.wifi.WifiManager.LocalOnlyHotspotReservation){
+     if(request!==result){r.close();return}
+     request=null
+     val name=if(Build.VERSION.SDK_INT>=30)r.softApConfiguration.ssid else r.wifiConfiguration?.SSID
+     val password=if(Build.VERSION.SDK_INT>=30)r.softApConfiguration.passphrase else r.wifiConfiguration?.preSharedKey
+     if(name.isNullOrEmpty()||password.isNullOrEmpty()){r.close();result.error("wifi","Use the system hotspot instead",null);return}
+     spot=r;result.success(listOf(name,password))
+    }
+    override fun onFailed(reason:Int){if(request===result){request=null;result.error("wifi","Enable Wi-Fi and Location or use a manual hotspot ($reason)",null)}}
+   },android.os.Handler(mainLooper))
+  }catch(e:Exception){request=null;result.error("wifi",e.message,null)}
+ }
+ override fun onDestroy(){spot?.close();request=null;stopRadio();super.onDestroy()}
  override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+  if(requestCode==82){
+   if(grantResults.firstOrNull()==0)host() else {request?.error("wifi","Nearby permission denied",null);request=null}
+   return
+  }
   if(requestCode!=81){super.onRequestPermissionsResult(requestCode,permissions,grantResults);return}
   permission?.success(grantResults.isNotEmpty()&&grantResults.all{it==0});permission=null
  }
@@ -121,7 +144,13 @@ class MainActivity: FlutterActivity(){
   bluetooth(engine)
   share=intent
   MethodChannel(engine.dartExecutor.binaryMessenger,"drop").setMethodCallHandler{ c,r ->
-   if(c.method=="choose"||c.method=="source"){
+   if(c.method=="host"){
+    if(request!=null){r.error("wifi","Already starting",null);return@setMethodCallHandler}
+    spot?.close();spot=null;request=r
+    val permissionName=if(Build.VERSION.SDK_INT>=33)"android.permission.NEARBY_WIFI_DEVICES" else "android.permission.ACCESS_FINE_LOCATION"
+    if(checkSelfPermission(permissionName)==0)host() else requestPermissions(arrayOf(permissionName),82)
+   }else if(c.method=="endHost"){spot?.close();spot=null;r.success(null)}
+   else if(c.method=="choose"||c.method=="source"){
     if(pending!=null){r.success(null);return@setMethodCallHandler}
     pending=r;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(3 or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),if(c.method=="source")74 else 73)
    }else if(c.method=="open"){

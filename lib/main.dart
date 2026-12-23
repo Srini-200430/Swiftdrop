@@ -129,15 +129,44 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  }catch(e){reset(e.toString());}
  }
  void stopSearch(){beacon?.cancel();expires?.cancel();udp?.close();udp=null;server?.close();server=null;nearby.clear();}
+ List<String>? hotspot;
+ bool hosting=false;
+ Future<void> hostWifi()async{
+ if(hosting)return;
+ hosting=true;refresh('Starting offline hotspot…');
+ try{
+ final before=await addressesForDrop();
+ final details=await bridge.invokeListMethod<String>('host');
+ if(details==null)return;
+ try{
+ for(int i=0;i<20;i++){
+ final fresh=(await addressesForDrop()).where((a)=>!before.contains(a));
+ if(fresh.isNotEmpty){
+ await start(true,preferred:fresh.first);
+ if(mode!='receive')throw Exception('Hotspot unavailable');
+ hotspot=details;refresh('Join this Wi-Fi first, then use SwiftDrop Send.');return;
+ }
+ await Future.delayed(const Duration(milliseconds:400));
+ }
+ throw Exception('No hotspot address found. Try a manual hotspot.');
+ }catch(e){await bridge.invokeMethod('endHost');reset();rethrow;}
+ }finally{hosting=false;refresh();}
+ }
+ Future<List<String>> addressesForDrop()async{
+ final interfaces=await NetworkInterface.list(type:InternetAddressType.IPv4);
+ interfaces.sort((a,b)=>rankNetwork(a.name).compareTo(rankNetwork(b.name)));
+ return interfaces.expand((v)=>v.addresses).map((a)=>a.address).where(local).toList();
+ }
  void reset([String msg='Disconnected']){
- if(wireless){session='';phones.clear();unawaited(radio.invokeMethod<void>('stop'));}idle?.cancel();stopSearch();pending?.close();pending=null;link?.close();link=null;channel?.close();channel=null;
+ if(wireless){session='';phones.clear();unawaited(radio.invokeMethod<void>('stop'));}if(hotspot!=null){hotspot=null;unawaited(bridge.invokeMethod<void>('endHost'));}
+ idle?.cancel();stopSearch();pending?.close();pending=null;link?.close();link=null;channel?.close();channel=null;
  mode='home';pairing=false;busy=false;paused=false;peer='';pin.clear();progress='';refresh(msg);
  }
- Future<void> start(bool receive)async{
+ Future<void> start(bool receive,{String? preferred})async{
  reset('Finding a local network…');
- final addresses=(await NetworkInterface.list(type:InternetAddressType.IPv4)).expand((v)=>v.addresses).map((a)=>a.address).where(local).toList();
+ final addresses=await addressesForDrop();
  if(addresses.isEmpty){reset('Join the same Wi-Fi or hotspot, then try again.');return;}
- own=addresses.first;mode=receive?'receive':'send';
+ own=preferred??addresses.first;mode=receive?'receive':'send';
  if(receive){
  code=rng.nextInt(10000).toString().padLeft(4,'0');token=base64Url.encode(randomBytes(24));attempts=0;
  until=DateTime.now().add(const Duration(minutes:2));
@@ -173,7 +202,7 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  try{final s=await Socket.connect(host,port,timeout:const Duration(seconds:8));if(mode!='send'){s.destroy();return;}await pair(s,false,secret);}finally{pairing=false;refresh();}
  }
  Future<void> pair(Socket s,bool receiver,String secret,[Link? transport])async{
- pairing=true;final l=pending=transport??Link(s,receiver);
+ pairing=true;s.setOption(SocketOption.tcpNoDelay,true);final l=pending=transport??Link(s,receiver);
  try{
  final fingerprint=await l.hello().timeout(const Duration(seconds:10));
  final seed=prefs.getString('identity')??base64Encode(randomBytes(32));
@@ -286,4 +315,11 @@ class DropState extends State<DropApp> with WidgetsBindingObserver{
  await tmp.delete();record('Received · '+title);await l.send({'ack':n});
  }
  @override Widget build(BuildContext context)=>render();
+}
+
+int rankNetwork(String name){
+ final n=name.toLowerCase();
+ if(RegExp('virtual|vpn|tun|docker|vmware|rmnet|veth|vethernet').hasMatch(n))return 3;
+ if(RegExp('wi-fi|wifi|wlan|^ap[0-9]|^wlp|ethernet').hasMatch(n))return 0;
+ return 1;
 }
